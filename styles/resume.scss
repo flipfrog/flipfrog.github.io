@@ -1,0 +1,17 @@
+@use "global";
+@use "nav";
+@use "resume-item";
+@use "bootstrap-overrides";
+
+html {
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.game_ss {
+  margin: 2px;
+}
