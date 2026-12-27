@@ -46,6 +46,12 @@ dialog h2{font-size:16px;margin-bottom:12px}
 #sizes input{accent-color:var(--on);width:18px;height:18px}
 #out{display:block;width:128px;height:128px;margin:0 auto 8px;image-rendering:pixelated;background:#fff;outline:1px solid var(--line);-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
 #tip{text-align:center;color:var(--sub);margin-bottom:12px}
+#halves{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#halves button{display:grid;justify-items:center;align-content:center;gap:8px;min-height:76px;background:#e2deec;font-size:13px}
+#halves svg{width:27px;height:27px}
+#mir{display:flex;align-items:center;gap:10px;min-height:48px;font-size:14px;margin:4px 0 10px;padding-bottom:4px;border-bottom:1px solid var(--line)}
+#mir input{accent-color:var(--on);width:20px;height:20px}
+#clear{color:#a92f1b}
 .acts{display:grid;gap:6px}
 .acts button{font-size:14px;background:#e2deec}
 .acts .main{background:var(--on);color:#fff}
@@ -60,7 +66,7 @@ dialog h2{font-size:16px;margin-bottom:12px}
  <canvas id="preview" width="32" height="32" role="img" aria-label="原寸プレビュー"></canvas>
  <button id="undo" aria-label="元に戻す" data-icon="undo"></button>
  <button id="redo" aria-label="やり直す" data-icon="redo"></button>
- <button id="clear">全消去</button>
+ <button id="edit">編集</button>
  <button id="open">開く</button>
  <button id="save">保存</button>
  <input id="file" type="file" accept="image/*" hidden>
@@ -85,6 +91,20 @@ dialog h2{font-size:16px;margin-bottom:12px}
   <label id="cur"><input id="color" type="color" aria-label="色を変更"><span>色変更</span></label>
  </div>
 </section>
+<dialog id="edlg" aria-labelledby="et">
+ <h2 id="et">半面コピー</h2>
+ <div id="halves">
+  <button data-half="lr" data-icon="lr">左半分を右へ</button>
+  <button data-half="rl" data-icon="rl">右半分を左へ</button>
+  <button data-half="tb" data-icon="tb">上半分を下へ</button>
+  <button data-half="bt" data-icon="bt">下半分を上へ</button>
+ </div>
+ <label id="mir"><input type="checkbox" id="mirror" checked>反転する（鏡写し）</label>
+ <div class="acts">
+  <button id="clear">全消去</button>
+  <button id="eclose">閉じる</button>
+ </div>
+</dialog>
 <dialog id="dlg" aria-labelledby="dt">
  <h2 id="dt">PNGで保存</h2>
  <fieldset id="sizes" aria-label="画像サイズ">
@@ -113,6 +133,9 @@ pick:'......##.|.....####|...#####.|....###..|...#.##..|..#.#....|.#.#.....|.##.
 undo:'..#......|.##......|#######..|.##....#.|..#.....#|........#|........#|.......#.|...####..',
 redo:'......#..|......##.|..#######|.#....##.|#.....#..|#........|#........|.#.......|..####...',
 cursor:'#........|##.......|###......|####.....|#####....|######...|###......|#..##....|...##....'};
+{const a='###......|###..#...|###..##..|###..###.|###..####|###..###.|###..##..|###..#...|###......'.split('|'),
+  flip=q=>q.map(r=>[...r].reverse().join('')),turn=q=>q.map((_,i)=>q.map(r=>r[i]).join(''));
+  Object.entries({lr:a,rl:flip(a),tb:turn(a),bt:turn(flip(a))}).forEach(([k,v])=>ICONS[k]=v.join('|'))}
 document.querySelectorAll('[data-icon]').forEach(b=>{
   let d='';ICONS[b.dataset.icon].split('|').forEach((r,y)=>[...r].forEach((c,x)=>{if(c==='#')d+=`M${x} ${y}h1v1h-1z`}));
   b.insertAdjacentHTML('afterbegin',`<svg width="18" height="18" viewBox="0 0 9 9" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="${d}"/></svg>`);
@@ -281,7 +304,19 @@ $('cursorBtn').onclick=()=>{if(stroke)return;cursorMode=!cursorMode;ui();draw();
 $('color').oninput=e=>{color=e.target.value;if(slot>=0)palette[slot]=color;if(tool==='erase')tool='pen';persist();ui()};
 $('undo').onclick=()=>step(undoS,redoS);$('redo').onclick=()=>step(redoS,undoS);
 $('fit').onclick=fit;
-$('clear').onclick=()=>{if(stroke)return;const b=px;px=new Uint8ClampedArray(N*N*4);commit(b);toast('消去しました（元に戻せます）')};
+$('edit').onclick=()=>{if(!stroke)$('edlg').showModal()};
+$('eclose').onclick=()=>$('edlg').close();
+function copyHalf(dir,mirror){
+  const src=px,out=px.slice(),H2=N/2,hor=dir==='lr'||dir==='rl',toEnd=dir==='lr'||dir==='tb';
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    const a=hor?x:y;if((a>=H2)!==toEnd)continue; // コピー先の半面だけを書き換える
+    const b=mirror?N-1-a:(a+H2)%N,i=(hor?y*N+b:b*N+x)*4;
+    out.set(src.subarray(i,i+4),(y*N+x)*4);
+  }
+  px=out;commit(src);
+}
+document.querySelectorAll('[data-half]').forEach(b=>b.onclick=()=>{copyHalf(b.dataset.half,$('mirror').checked);$('edlg').close();toast('コピーしました（元に戻せます）')});
+$('clear').onclick=()=>{$('edlg').close();const b=px;px=new Uint8ClampedArray(N*N*4);commit(b);toast('消去しました（元に戻せます）')};
 addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?step(redoS,undoS):step(undoS,redoS)}});
 
 /* ---------- 読み込み ---------- */
